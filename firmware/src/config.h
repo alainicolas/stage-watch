@@ -21,7 +21,7 @@
 #define BUZZ_ON_MS       400
 #define BUZZ_OFF_MS      180
 #define BUZZ_POWER       50      // intensité en % (100 = max ; plus bas = moins de bruit de résonance du boîtier)
-#define FW_VERSION       "0.4.2"
+#define FW_VERSION       "0.5.0"   // version propre au firmware (indépendante de celle d'Improlex)
 #define MAX_WATCHES      14      // numéros 1..14 (identique à maxWatches dans main.go)
 
 // ======= Broches T-Watch S3 (source : LilyGO src/utilities.h) =======
