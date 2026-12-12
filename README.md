@@ -33,7 +33,7 @@ Pas encore de montres ? **Réglages › Simulateur** ouvre des montres virtuelle
 
 - Un Mac (puce Apple ou Intel) ou un PC Windows 10 ou 11.
 - Un Wi-Fi en 2,4 GHz partagé par l'ordinateur et les montres. Un petit routeur dédié est l'idéal.
-- Des montres LilyGO T-Watch S3 et un câble USB-C de données pour les installer.
+- Des montres LilyGO T-Watch S3 et un câble micro-USB de données pour les installer.
 - Pour la salle : un écran ou un projecteur branché à l'ordinateur, ou un autre appareil sur le même Wi-Fi.
 
 ## Crédits
