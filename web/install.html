@@ -94,7 +94,7 @@ function render() {
   $('wait').innerHTML = !ready
     ? '<span class="t">Enregistre d\'abord au moins un Wi-Fi (étape 1)</span>Sans Wi-Fi, la montre ne pourrait pas rejoindre Improlex.'
     : `<span class="t">${busy ? 'Tu peux brancher une autre montre en même temps' : 'En attente d\'une montre…'}</span>
-       Branche-la avec un câble USB-C de <b>données</b>, allume-la (couronne 2 s) et touche l'écran pour la réveiller.`;
+       Branche-la avec un câble micro-USB de <b>données</b>, allume-la (couronne 2 s) et touche l'écran pour la réveiller.`;
   $('jobs').innerHTML = st.jobs.map(j => `
     <div class="job ${j.phase}">
       <div class="top"><span class="st">${phase[j.phase] || ''}${j.phase === 'flash' ? ' ' + j.pct + ' %' : ''}</span>

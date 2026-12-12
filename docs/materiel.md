@@ -15,7 +15,7 @@ Pour préparer le réseau et les montres. Une fois installées, les montres se r
 ## Ce qu'il faut
 
 - Des montres **LilyGO T-Watch S3**, 14 au plus. Garde une ou deux montres de rechange.
-- Un câble **USB-C de données**. Certains câbles ne font que la charge : rien ne se passe au branchement.
+- Un câble **micro-USB de données**. Certains câbles ne font que la charge : rien ne se passe au branchement.
 - Un **Wi-Fi en 2,4 GHz**. Un petit routeur dédié, avec son propre nom et son mot de passe, est le plus sûr.
 - L'ordinateur qui fait tourner Improlex, sur ce même Wi-Fi.
 
