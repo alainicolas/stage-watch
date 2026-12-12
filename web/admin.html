@@ -95,6 +95,10 @@ th{text-align:left;color:var(--mut);font-weight:600;font-size:12px;padding:6px 8
 td{padding:7px 8px;border-bottom:1px solid var(--line2);white-space:nowrap}
 tbody tr{cursor:pointer}tr.off td{color:var(--mut2)}tr.selrow td{background:#ffd23f12}
 td .ota{color:var(--acc-t);white-space:normal}
+.ssid{display:inline-block;max-width:150px;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
+.netsbtn{background:none;border:0;padding:0;font:inherit;color:var(--mut);cursor:pointer}.netsbtn:hover{color:var(--fg);background:none}
+tr.netrow td{padding-top:0;color:var(--mut);white-space:normal}tr.netrow span{margin-right:18px}tr.netrow .cur{color:var(--fg)}
+tr.hasnets td{border-bottom-color:transparent}
 #settings input[type=checkbox]{accent-color:var(--acc);width:16px;height:16px}
 
 /* ---- Fenêtres ---- */
@@ -224,6 +228,9 @@ html.minigrid .w .meta:has(.bat.low),html.minigrid .w .meta:has(.dup){display:fl
   #settings{padding:14px 10px 40px}
   .card{padding:14px}
   #settings table{display:block;overflow-x:auto}
+  tr.netrow .nl{position:sticky;left:0;max-width:calc(100vw - 60px)}  /* réseaux dépliés : visibles même tableau défilé */
+  tr.netrow span{display:block}
+  #ver{display:none}
   #settings .opt{flex-wrap:wrap;row-gap:0}  /* l'explication passe sous l'option au lieu de l'écraser */
   #settings .opt .hint{flex-basis:100%;padding-left:29px}
   input[type=text],input[type=password],select{font-size:16px}  /* iPhone : pas de zoom automatique */
@@ -280,18 +287,19 @@ html.minigrid .w .meta:has(.bat.low),html.minigrid .w .meta:has(.dup){display:fl
 <div id="settings">
   <div class="head"><h2>Réglages</h2><button id="setupClose">Retour à la régie</button></div>
 
-  <div class="card info"><span class="hint" id="ips">…</span></div>
+  <div class="card info"><span class="hint" id="ver" style="float:right"></span><span class="hint" id="ips">…</span></div>
 
   <div class="card">
     <h3>Montres</h3>
     <div class="row" style="margin-top:8px"><span>Montres affichées</span><div id="countRow"></div><span class="hint">Régie et page public, musiciens compris</span></div>
     <div class="hint" style="margin-top:14px">Coche les montres à régler.</div>
-    <table><thead><tr><th><input type="checkbox" id="cAll" title="Toutes"></th><th>N°</th><th>Nom</th><th>État</th><th>Batterie</th><th>Firmware</th><th title="36 de base et 50 importées au maximum ; les plus anciennes sont remplacées quand il faut de la place">Émoticônes</th><th>Wi-Fi utilisé</th><th>Signal</th><th>Lum.</th><th>Réseaux mémorisés</th></tr></thead><tbody id="cRows"></tbody></table>
+    <table><thead><tr><th><input type="checkbox" id="cAll" title="Toutes"></th><th>N°</th><th>Nom</th><th>État</th><th>Batterie</th><th>Firmware</th><th title="36 de base et 50 importées au maximum ; les plus anciennes sont remplacées quand il faut de la place">Émoticônes</th><th>Wi-Fi utilisé</th><th>Signal</th><th>Lum.</th><th>Réseaux</th></tr></thead><tbody id="cRows"></tbody></table>
     <div class="sub"><b>Wi-Fi</b> <span class="hint">3 réseaux par montre. Celui utilisé en ce moment ne peut pas être modifié.</span>
       <div class="row"><select id="wSlot"><option value="0">Réseau 1</option><option value="1">Réseau 2</option><option value="2">Réseau 3</option></select>
         <input type="text" id="wSsid" placeholder="Nom du réseau" maxlength="32">
         <span style="display:flex;min-width:220px"><input type="password" id="wPass" placeholder="Mot de passe" maxlength="63"></span>
-        <button id="wSend">Envoyer</button><button id="wDel" class="danger">Effacer ce réseau</button></div></div>
+        <button id="wSend">Envoyer</button><button id="wDel" class="danger">Effacer ce réseau</button></div>
+      <div class="row"><button id="wTest">Tester le réseau 1</button><button id="wUse">Passer sur le réseau 1</button><span class="hint">la montre revient seule si ça ne marche pas</span></div></div>
     <div class="sub"><b>Émoticônes</b>
       <div class="row"><button id="emoWipe" class="danger">Vider les imports</button><span class="hint">ceux de la banque active sont retéléchargés aussitôt</span></div></div>
     <div class="sub"><b>Luminosité</b>
@@ -616,18 +624,22 @@ function setSetup(on) {
 $('setupBtn').onclick = () => setSetup(!document.body.classList.contains('setup'));
 $('setupClose').onclick = () => setSetup(false);
 setShow(!!localStorage.getItem('improlex.show'));
+const netOpen = new Set();   // montres dont les réseaux mémorisés sont dépliés
 function renderSettings() {
   if (!document.body.classList.contains('setup')) return;
   const rows = state.watches.filter(w => w.online || w.id <= count());
   for (const id of [...cfgSel]) if (!rows.some(w => w.id === id)) cfgSel.delete(id);
   setHTML($('cRows'), rows.map(w => {
-    const net = w.online && !w.sim && w.slot >= 0 && w.wifi ? (w.slot + 1) + ' · ' + esc(w.wifi[w.slot]) : '—';
-    return `<tr class="${w.online ? '' : 'off'} ${cfgSel.has(w.id) ? 'selrow' : ''}" data-id="${w.id}">
+    const net = w.online && !w.sim && w.slot >= 0 && w.wifi ? (w.slot + 1) + ' · ' + `<span class="ssid" title="${esc(w.wifi[w.slot])}">${esc(w.wifi[w.slot])}</span>` : '—';
+    const showNets = w.online && !w.sim, open = showNets && netOpen.has(w.id);
+    return `<tr class="${w.online ? '' : 'off'} ${cfgSel.has(w.id) ? 'selrow' : ''} ${open ? 'hasnets' : ''}" data-id="${w.id}">
       <td><input type="checkbox" ${cfgSel.has(w.id) ? 'checked' : ''}></td><td>${w.id}</td><td>${w.musician ? '♪ ' : ''}${esc(w.name)}</td>
       <td>${w.online ? (w.sim ? 'simulateur' : 'connectée') : 'hors ligne'}${w.ota ? `<div class="ota">${esc(w.ota)}</div>` : ''}${w.conflict ? '<div class="ota" style="color:var(--bad)">numéro en double : la seconde montre est refusée</div>' : ''}</td>
       <td>${w.online ? batText(w) + (w.mv ? ' · ' + (w.mv / 1000).toFixed(2) + ' V' : '') + (w.usb ? ' · câble' : '') : '—'}</td>
-      <td>${w.online ? esc(w.fw || '?') : '—'}</td><td>${emoCell(w)}</td><td>${net}</td><td>${w.online && w.rssi ? w.rssi + ' dBm' : '—'}</td><td>${w.online && w.lum ? w.lum + ' %' : '—'}</td>
-      <td class="hint">${w.online && !w.sim ? (w.wifi || []).map((n, i) => (i + 1) + '. ' + (n ? esc(n) : '—')).join('  ') : ''}</td></tr>`;
+      <td>${w.online ? esc(w.fw || '?') : '—'}</td><td>${emoCell(w)}</td><td>${net}${w.net ? `<div class="ota">${esc(w.net)}</div>` : ''}</td><td>${w.online && w.rssi ? w.rssi + ' dBm' : '—'}</td><td>${w.online && w.lum ? w.lum + ' %' : '—'}</td>
+      <td>${showNets ? `<button class="netsbtn" data-nets="${w.id}" title="${open ? 'Masquer' : 'Afficher'} les réseaux mémorisés">${(w.wifi || []).filter(Boolean).length}/3 ${open ? '▾' : '▸'}</button>` : ''}</td></tr>` +
+      (open ? `<tr class="netrow ${cfgSel.has(w.id) ? 'selrow' : ''}" data-id="${w.id}"><td></td><td colspan="10"><div class="nl">${(w.wifi || []).map((n, i) =>
+        `<span class="${i === w.slot ? 'cur' : ''}">${i + 1}. ${n ? esc(n) : '—'}${i === w.slot ? ' (utilisé)' : ''}</span>`).join('')}</div></td></tr>` : '');
   }).join(''));
   $('cAll').checked = rows.length > 0 && rows.every(w => cfgSel.has(w.id));
 }
@@ -640,7 +652,10 @@ function emoCell(w) {
   return `${esc(e.bank)} ${e.have}/${e.need}${e.have === e.need ? ' ✓' : ''} · imports ${e.imp}/${e.impMax}` +
     (e.sync ? `<div class="ota">${esc(e.sync)}</div>` : '') + (e.err ? `<div class="ota" style="color:var(--bad)">échec : ${esc(e.err)}</div>` : '');
 }
-$('cRows').onclick = e => { const tr = e.target.closest('tr'); if (!tr) return; const id = +tr.dataset.id; cfgSel.has(id) ? cfgSel.delete(id) : cfgSel.add(id); renderSettings() };
+$('cRows').onclick = e => {
+  const b = e.target.closest('[data-nets]');
+  if (b) { const id = +b.dataset.nets; netOpen.has(id) ? netOpen.delete(id) : netOpen.add(id); renderSettings(); return }
+  const tr = e.target.closest('tr'); if (!tr) return; const id = +tr.dataset.id; cfgSel.has(id) ? cfgSel.delete(id) : cfgSel.add(id); renderSettings() };
 $('cAll').onchange = () => { const rows = state.watches.filter(w => w.online || w.id <= count()); $('cAll').checked ? rows.forEach(w => cfgSel.add(w.id)) : cfgSel.clear(); renderSettings() };
 const cmd = m => ws.send(m) || (alert('Pas connecté au serveur : rien n\'a été envoyé'), false);
 const targets = () => { if (!cfgSel.size) { alert('Coche d\'abord une ou plusieurs montres dans le tableau'); return null } return [...cfgSel] };
@@ -650,6 +665,14 @@ $('wSend').onclick = () => {
   if (cmd({ type: 'wifi', targets: t, slot: +$('wSlot').value, ssid, pass: $('wPass').value })) $('wPass').value = '';
 };
 $('wDel').onclick = () => { const t = targets(); if (t && confirm('Effacer le réseau ' + (+$('wSlot').value + 1) + ' sur les montres cochées ?')) cmd({ type: 'wifi', targets: t, slot: +$('wSlot').value, ssid: '', pass: '' }) };
+const wNum = () => +$('wSlot').value + 1;
+$('wSlot').onchange = () => { $('wTest').textContent = 'Tester le réseau ' + wNum(); $('wUse').textContent = 'Passer sur le réseau ' + wNum() };
+$('wTest').onclick = () => { const t = targets(); if (t) cmd({ type: 'wifi-test', targets: t, slot: +$('wSlot').value }) };
+$('wUse').onclick = () => {
+  const t = targets();
+  if (t && confirm('Passer les montres cochées sur le réseau ' + wNum() + ' ?\n\nMets aussi ce laptop sur ce réseau. Si elles n\'y trouvent pas Improlex, elles reviennent seules sur un autre réseau (environ 1 min).'))
+    cmd({ type: 'wifi-use', targets: t, slot: +$('wSlot').value });
+};
 $('lum').oninput = () => $('lumV').textContent = $('lum').value + ' %';
 $('lumSend').onclick = () => { const t = targets(); if (t) cmd({ type: 'lum', targets: t, value: +$('lum').value }) };
 async function loadFw() {
@@ -690,7 +713,8 @@ $('simBtn').onclick = () => window.open('/sim', 'improlex-sim');
 $('usbBtn').onclick = () => window.open('/install', 'improlex-install');
 async function loadInfo() {
   try { const i = await (await fetch('/api/info')).json();
-    $('ips').innerHTML = 'Page public sur un autre appareil (même Wi-Fi) : ' + i.ips.map(ip => `<b class="url" title="Cliquer pour copier">http://${esc(ip)}:${i.port}/public</b>`).join(' ou ') + ' <span id="copied" class="msg ok"></span>' } catch (_) {}
+    $('ips').innerHTML = 'Page public sur un autre appareil (même Wi-Fi) : ' + i.ips.map(ip => `<b class="url" title="Cliquer pour copier">http://${esc(ip)}:${i.port}/public</b>`).join(' ou ') + ' <span id="copied" class="msg ok"></span>';
+    $('ver').textContent = 'Improlex ' + i.version } catch (_) {}
 }
 async function loadPw() { try { $('pwOn').checked = (await (await fetch('/api/password')).json()).enabled } catch (_) {} }
 function pwSay(t, ok) { $('pwMsg').textContent = t; $('pwMsg').className = 'msg hint ' + (ok ? 'ok' : 'bad') }

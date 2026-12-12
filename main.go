@@ -29,6 +29,9 @@ import (
 //go:embed web
 var webFS embed.FS
 
+// Version d'Improlex (l'app). Le firmware des montres a sa propre version (FW_VERSION dans firmware/src/config.h).
+const appVersion = "1.0.0"
+
 const (
 	maxText      = 120 // garde-fou ; la vraie limite est l'écran 12 x 8 (vérifiée par l'admin)
 	pongWait     = 30 * time.Second
@@ -75,6 +78,7 @@ type Watch struct {
 	Musician   bool      `json:"musician"`           // musicien : toujours à droite (Régie et page public)
 	Emo        *watchEmo `json:"emo,omitempty"`      // émoticônes dans la montre (nil : firmware sans émoticônes)
 	Conflict   bool      `json:"conflict,omitempty"` // deux montres annoncent ce numéro
+	Net        string    `json:"net,omitempty"`      // test d'un réseau ou passage sur un autre : en cours ou résultat
 	conn       *client
 	mac        string   // adresse de la montre connectée (firmware 0.4.2 et plus)
 	replacedAt int64    // dernière connexion remplacée par une autre (firmware sans adresse)
@@ -84,6 +88,10 @@ type Watch struct {
 	emoImp     []string
 	emoSync    string // téléchargement en cours
 	emoErr     string
+	netCap     bool   // firmware qui sait tester un réseau et passer sur un autre (0.5.0 et plus)
+	netJob     string // "wifi-test" / "wifi-use" en cours ("" : rien)
+	netSlot    int
+	netAt      int64
 }
 
 type Config struct {
@@ -639,6 +647,8 @@ func (h *Hub) watchHello(c *client, id, battery int, sim bool, m inMsg) {
 	if m.Slot != nil {
 		w.Slot = *m.Slot
 	}
+	w.netCap = m.NetCap
+	h.netHelloLocked(w)
 	w.lastBatLog = 0
 	h.setPower(w, m, battery)
 	w.LastSeen = now
@@ -735,6 +745,92 @@ func (h *Hub) watchOta(c *client, m inMsg) {
 		w.OTA = "échec : " + m.Err
 		h.logf("MISE À JOUR montre %d en échec : %s", w.ID, m.Err)
 	}
+	h.pushState()
+}
+
+// Wi-Fi depuis la Régie (firmware 0.5.0 et plus) : tester un réseau (aller-retour) ou passer sur un autre réseau.
+// La montre quitte Improlex le temps de l'opération ; on sait comment ça s'est passé à sa reconnexion.
+func (h *Hub) netCmd(targets []int, kind string, slot int) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	n := strconv.Itoa(slot + 1)
+	for _, id := range targets {
+		w, ok := h.watches[id]
+		if !ok || w.conn == nil || w.Sim {
+			continue
+		}
+		switch {
+		case !w.netCap:
+			w.Net = "firmware 0.5.0 requis"
+		case slot >= len(w.WiFi) || w.WiFi[slot] == "":
+			w.Net = "réseau " + n + " vide"
+		case slot == w.Slot:
+			w.Net = "déjà sur le réseau " + n
+		default:
+			test := kind == "wifi-test"
+			at := time.Now().UnixMilli()
+			w.netJob, w.netSlot, w.netAt = kind, slot, at
+			w.Net = ifs(test, "test réseau "+n+"…", "passage au réseau "+n+"…")
+			h.logf("WI-FI montre %d : %s %d (%s)", id, ifs(test, "test du réseau", "passage sur le réseau"), slot+1, w.WiFi[slot])
+			w.conn.push(enc(map[string]any{"type": kind, "slot": slot}))
+			// Test : 15 s de connexion + 3 s d'écoute, puis retour. Passage : le temps de déplacer le laptop.
+			wait := 4 * time.Minute
+			if test {
+				wait = 60 * time.Second
+			}
+			time.AfterFunc(wait, func() {
+				h.mu.Lock()
+				defer h.mu.Unlock()
+				if w.netJob == kind && w.netAt == at {
+					w.netJob = ""
+					w.Net = ifs(test, "test réseau "+n, "réseau "+n) + " : sans nouvelles"
+					h.pushState()
+				}
+			})
+		}
+	}
+	h.pushState()
+}
+
+// à appeler avec h.mu verrouillé, à chaque nouvelle connexion de la montre
+func (h *Hub) netHelloLocked(w *Watch) {
+	n := strconv.Itoa(w.netSlot + 1)
+	switch w.netJob {
+	case "wifi-test": // le résultat suit (wifi-result)
+	case "wifi-use":
+		w.netJob = ""
+		if w.Slot == w.netSlot {
+			w.Net = "passée sur le réseau " + n
+		} else {
+			w.Net = "réseau " + n + " : échec (Improlex absent ?)"
+		}
+		h.logf("WI-FI montre %d : %s%s", w.ID, w.Net, ifs(w.Slot != w.netSlot, ", revenue sur le réseau "+strconv.Itoa(w.Slot+1), ""))
+	default:
+		w.Net = ""
+	}
+}
+
+// Résultat du test d'un réseau, envoyé par la montre revenue sur son réseau
+func (h *Hub) watchNetResult(c *client, m inMsg) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	w, ok := h.watches[c.id]
+	if !ok || w.conn != c || m.Slot == nil || *m.Slot < 0 || *m.Slot > 2 {
+		return
+	}
+	r := "test réseau " + strconv.Itoa(*m.Slot+1) + " : "
+	switch {
+	case m.OK:
+		r += "OK, " + strconv.Itoa(m.RSSI) + " dBm" + ifs(m.Srv, ", Improlex vu", "")
+	case m.Why == "absent":
+		r += "introuvable"
+	case m.Why == "refused":
+		r += "refusé (mot de passe ?)"
+	default:
+		r += "échec"
+	}
+	w.netJob, w.Net = "", r
+	h.logf("WI-FI montre %d : %s", w.ID, r)
 	h.pushState()
 }
 
@@ -863,7 +959,11 @@ type inMsg struct {
 	Imp       []string        `json:"imp"`    // …et des emplacements d'imports ("" = libre)
 	Done      int             `json:"done"`   // montre : téléchargement en cours (images faites / à faire)
 	Total     int             `json:"total"`
-	MAC       string          `json:"mac"` // montre : adresse Wi-Fi (repère une même montre qui revient)
+	MAC       string          `json:"mac"`    // montre : adresse Wi-Fi (repère une même montre qui revient)
+	NetCap    bool            `json:"netCap"` // montre : sait tester un réseau et passer sur un autre
+	OK        bool            `json:"ok"`     // montre : résultat du test d'un réseau…
+	Why       string          `json:"why"`    // …"absent", "refused" ou "fail" en cas d'échec
+	Srv       bool            `json:"srv"`    // …annonce d'Improlex entendue sur ce réseau
 }
 
 // Réseau saisi dans la page /install (keep : mot de passe vide = garder celui déjà enregistré)
@@ -1002,6 +1102,8 @@ func (h *Hub) handle(c *client, m inMsg) {
 			h.watchEmoState(c, m)
 		case "ota":
 			h.watchOta(c, m)
+		case "wifi-result":
+			h.watchNetResult(c, m)
 		case "wifi-refused":
 			h.mu.Lock()
 			if w, ok := h.watches[c.id]; ok && w.conn == c {
@@ -1040,6 +1142,10 @@ func (h *Hub) handle(c *client, m inMsg) {
 				h.mu.Lock()
 				h.logf("RÉGLAGE Wi-Fi réseau %d = %q envoyé", *m.Slot+1, m.SSID)
 				h.mu.Unlock()
+			}
+		case "wifi-test", "wifi-use":
+			if m.Slot != nil && *m.Slot >= 0 && *m.Slot <= 2 {
+				h.netCmd(h.resolveTargets(m.Targets), m.Type, *m.Slot)
 			}
 		case "lum":
 			if m.Value >= 10 && m.Value <= 100 {
@@ -1234,7 +1340,7 @@ func main() {
 	})
 	mux.HandleFunc("/api/info", h.protect(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		w.Write(enc(map[string]any{"ips": localIPs(), "port": *port}))
+		w.Write(enc(map[string]any{"ips": localIPs(), "port": *port, "version": appVersion}))
 	}))
 	// Pages et scripts : jamais de cache, pour que le navigateur prenne toujours la version de l'exécutable lancé.
 	noCache := func(w http.ResponseWriter) { w.Header().Set("Cache-Control", "no-store") }
@@ -1296,7 +1402,7 @@ func main() {
 	}
 
 	fmt.Println("==============================================")
-	fmt.Println("  Improlex est lancé")
+	fmt.Println("  Improlex " + appVersion + " est lancé")
 	fmt.Println("==============================================")
 	fmt.Printf("  Régie  : http://localhost:%d/admin\n", *port)
 	fmt.Printf("  Public : http://localhost:%d/public\n", *port)
