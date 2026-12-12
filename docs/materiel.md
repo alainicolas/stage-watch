@@ -78,7 +78,7 @@ Le numéro reste en mémoire dans la montre.
 
 La montre écrit sans accents : la police de l'écran n'en a pas.
 
-- **Au repos** : son numéro en grand, en gris.
+- **Au repos** : son numéro en grand, en gris. Sans Improlex (firmware 0.5.0), deux lignes dessous disent où elle en est : « Connexion au Wi-Fi... », « Recherche d'Improlex... », « Test du reseau 2 » ou « Aucun Wi-Fi », puis le réseau, par exemple « Wi-Fi 1 : Salle ».
 - **Barre du haut** : numéro, pastille verte si la montre est connectée (rouge sinon), batterie en %. Sous 20 %, la batterie passe en rouge.
 - **Message** : 3 vibrations, puis le texte centré sur une grille de 12 colonnes × 8 lignes.
 - **Émoticône** : 3 vibrations, puis l'image en plein écran. Si la montre n'a pas l'image, elle ne fait rien.
@@ -107,14 +107,14 @@ Un message renvoyé après une coupure ne fait pas revibrer la montre s'il est d
 | Réglage | Comment |
 |---|---|
 | **Wi-Fi** | Choisis **Réseau 1**, **2** ou **3**, saisis le nom et le mot de passe, puis **Envoyer**. **Effacer ce réseau** le retire. |
-| **Tester un réseau** | Choisis le réseau, puis **Tester le réseau…**. La montre s'y connecte quelques secondes, puis revient seule. La colonne Wi-Fi utilisé affiche le résultat : « OK, −62 dBm » (avec « Improlex vu » si l'ordinateur y est aussi), « introuvable » ou « refusé (mot de passe ?) ». |
-| **Passer sur un réseau** | Choisis le réseau, puis **Passer sur le réseau…**, et mets l'ordinateur sur ce réseau. Si la montre n'y trouve pas Improlex, elle revient seule sur un autre réseau (environ 1 min). |
+| **Tester un réseau** | Choisis le réseau, puis **Tester le réseau N**. La montre s'y connecte quelques secondes, puis revient seule. La colonne Wi-Fi utilisé affiche le résultat : « OK, −62 dBm » (avec « Improlex vu » si l'ordinateur y est aussi), « introuvable » ou « refusé (mot de passe ?) ». |
+| **Passer sur un réseau** | Choisis le réseau, puis **Passer sur le réseau N**, et mets l'ordinateur sur ce réseau. Si la montre n'y trouve pas Improlex, elle revient seule sur un autre réseau (environ 1 min). |
 | **Émoticônes** | **Vider les imports** efface les images importées. Celles de la banque active sont retéléchargées aussitôt, les 36 de base restent. |
 | **Luminosité** | De 10 à 100 %, puis **Appliquer**. |
 
 La montre garde ces réglages en mémoire. Elle refuse de modifier le réseau qu'elle utilise en ce moment : la colonne État affiche « réseau en cours d'utilisation : non modifié ». Écris le nouveau réseau dans une autre case, ou passe d'abord la montre sur un autre réseau.
 
-Tester et passer sur un réseau demandent le firmware 0.5.0 ou plus. Pendant l'opération, la montre est « hors ligne » quelques secondes.
+Tester et passer sur un réseau demandent le firmware 0.5.0 ou plus. Pendant un test, la montre est « hors ligne » une vingtaine de secondes. Autres messages : [Dépannage](depannage.md#tester-ou-passer-sur-un-réseau).
 
 **Arriver dans une salle** avec un Wi-Fi provisoire (par exemple le partage de connexion d'un téléphone) :
 1. Montres et ordinateur sur le Wi-Fi provisoire. Écris le Wi-Fi de la salle dans un réseau libre des montres.
@@ -138,6 +138,7 @@ Chaque montre doit être branchée ou avoir au moins 50 % de batterie. Elle tél
 | Mise à jour sans fil vers 0.2.7 ou plus | 0.2.7. Avant, branche-la une fois sur l'installation USB : sinon elle perdrait son Wi-Fi. |
 | Émoticônes | 0.4.0 |
 | « Numero deja pris » | 0.4.2 |
+| Tester ou passer sur un réseau, réseau affiché à l'accueil | 0.5.0 |
 
 ## Batterie
 
