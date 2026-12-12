@@ -2,8 +2,11 @@
 # Crée une release GitHub : ./release/make-release.sh 0.3.0
 # Produit 3 zips faciles à utiliser (app Mac Apple Silicon / Intel, exe Windows) et les publie avec release/NOTES.md.
 set -e
-V="$1"; [ -n "$V" ] || { echo "usage: $0 <version>  (ex: 0.3.0)"; exit 1; }
+V="$1"; [ -n "$V" ] || { echo "usage: $0 <version>  (ex: 1.0.1)"; exit 1; }
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; cd "$ROOT"
+# Version d'Improlex : celle de main.go (affichée dans la Régie). Le firmware a la sienne (FW_VERSION).
+APPV="$(sed -n 's/^const appVersion = "\(.*\)"/\1/p' main.go)"
+[ "$V" = "$APPV" ] || { echo "version $V différente de appVersion ($APPV) dans main.go"; exit 1; }
 ./build.sh >/dev/null
 OUT="$(mktemp -d)"
 mk_app() { # $1 binaire dans dist/, $2 nom du zip

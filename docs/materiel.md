@@ -38,7 +38,7 @@ Ces réseaux posent souvent problème :
 - Wi-Fi d'entreprise, qui demande un identifiant personnel.
 - Réseau saturé.
 
-Chaque montre retient **3 réseaux**. Elle essaie le premier, passe au suivant au bout de 15 s, et ainsi de suite.
+Chaque montre retient **3 réseaux**. Au démarrage, elle essaie d'abord le dernier réseau où elle a trouvé Improlex, puis les autres (15 s chacun). Connectée à un réseau où Improlex n'est pas, elle passe au suivant au bout d'1 min : elle finit sur le réseau de l'ordinateur. Tant qu'elle cherche, son écran d'accueil affiche le réseau utilisé (firmware 0.5.0).
 
 ## Installer une montre neuve
 
@@ -107,12 +107,21 @@ Un message renvoyé après une coupure ne fait pas revibrer la montre s'il est d
 | Réglage | Comment |
 |---|---|
 | **Wi-Fi** | Choisis **Réseau 1**, **2** ou **3**, saisis le nom et le mot de passe, puis **Envoyer**. **Effacer ce réseau** le retire. |
+| **Tester un réseau** | Choisis le réseau, puis **Tester le réseau…**. La montre s'y connecte quelques secondes, puis revient seule. La colonne Wi-Fi utilisé affiche le résultat : « OK, −62 dBm » (avec « Improlex vu » si l'ordinateur y est aussi), « introuvable » ou « refusé (mot de passe ?) ». |
+| **Passer sur un réseau** | Choisis le réseau, puis **Passer sur le réseau…**, et mets l'ordinateur sur ce réseau. Si la montre n'y trouve pas Improlex, elle revient seule sur un autre réseau (environ 1 min). |
 | **Émoticônes** | **Vider les imports** efface les images importées. Celles de la banque active sont retéléchargées aussitôt, les 36 de base restent. |
 | **Luminosité** | De 10 à 100 %, puis **Appliquer**. |
 
-La montre garde ces réglages en mémoire. Elle refuse de modifier le réseau qu'elle utilise en ce moment : la colonne État affiche « réseau en cours d'utilisation : non modifié ». Écris le nouveau réseau dans une autre case.
+La montre garde ces réglages en mémoire. Elle refuse de modifier le réseau qu'elle utilise en ce moment : la colonne État affiche « réseau en cours d'utilisation : non modifié ». Écris le nouveau réseau dans une autre case, ou passe d'abord la montre sur un autre réseau.
 
-Le tableau montre aussi la batterie (avec la tension), la version du firmware, le Wi-Fi utilisé, le signal et les réseaux mémorisés. La colonne Émoticônes indique, par exemple, « Base 24/24 ✓ · imports 3/50 ».
+Tester et passer sur un réseau demandent le firmware 0.5.0 ou plus. Pendant l'opération, la montre est « hors ligne » quelques secondes.
+
+**Arriver dans une salle** avec un Wi-Fi provisoire (par exemple le partage de connexion d'un téléphone) :
+1. Montres et ordinateur sur le Wi-Fi provisoire. Écris le Wi-Fi de la salle dans un réseau libre des montres.
+2. **Tester le réseau** : vérifie « OK » et le signal sur chaque montre.
+3. **Passer sur le réseau**, puis mets l'ordinateur sur le Wi-Fi de la salle. Les montres réapparaissent dans la Régie.
+
+Le tableau montre aussi la batterie (avec la tension), la version du firmware, le Wi-Fi utilisé, le signal et le nombre de réseaux mémorisés (« 2/3 ▸ » : clique pour voir leurs noms). La colonne Émoticônes indique, par exemple, « Base 24/24 ✓ · imports 3/50 ».
 
 ## Mettre à jour sans fil
 

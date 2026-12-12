@@ -1,9 +1,10 @@
 # Improlex : prochaines étapes
 
-## État (11/12/2026, version 0.4.3)
+## État (12/12/2026, Improlex 1.0.0, firmware 0.5.0)
 
 - **Terminés** : serveur, Régie (ordinateur et téléphone), page public, simulateur, installation USB. Revue de code complète faite.
 - **Firmware 0.4.2** : testé sur la 1re montre pour le flash, la connexion, les messages et la vibration (3 × 0,4 s à 50 %, validée).
+- **Firmware 0.5.0** : premier essai concluant sur une montre (12/12/2026) ; le détail ci-dessous reste à cocher.
 - **Jamais testés sur une vraie montre** : les émoticônes (0.4.0) et les nouveautés de la 0.4.2.
 
 ## À tester sur une vraie montre
@@ -27,6 +28,14 @@ Réglages de base (`firmware/src/main.cpp`, `config.h`) :
 Firmware 0.4.2 :
 - [ ] Deux montres sur le même numéro : la seconde affiche « Numero deja pris », la Régie « numéro en double ». Appui long pour changer.
 - [ ] Ordinateur éteint ou en veille : la couronne reste réactive pendant que la montre cherche le serveur.
+
+Firmware 0.5.0 (Wi-Fi) :
+- [ ] Tester un réseau qui marche : « OK, … dBm », la montre revient sur son réseau en moins de 25 s.
+- [ ] Tester un réseau avec un mauvais mot de passe (« refusé ») puis un réseau éteint (« introuvable »). Sinon, noter la raison reçue (`lastDiscReason`).
+- [ ] Passer sur un réseau, puis y mettre l'ordinateur : la montre réapparaît, « passée sur le réseau N ».
+- [ ] Passer sur un réseau sans y mettre l'ordinateur : retour seul en 1 à 2 min, « échec (Improlex absent ?) ».
+- [ ] Deux Wi-Fi à portée, ordinateur sur le second : la montre finit sur le second en environ 1 min, et y retourne directement après un redémarrage.
+- [ ] Écran d'accueil sans Improlex : « Recherche d'Improlex... » et le nom du réseau. Couronne réactive pendant un test.
 
 ## Toutes les montres
 

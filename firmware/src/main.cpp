@@ -70,6 +70,22 @@ bool hasWifi() { return !(wifiSsid[0].isEmpty() && wifiSsid[1].isEmpty() && wifi
 int wifiSlot = -1;           // réseau en cours d'essai / utilisé
 uint32_t wifiTryAt = 0;
 #define WIFI_TRY_MS 15000    // temps laissé à un réseau avant de passer au suivant
+#define SRV_WAIT_MS 60000    // Wi-Fi connecté mais Improlex introuvable : essai du réseau suivant (s'il y en a un autre)
+uint32_t srvWaitAt = 0;      // début de l'attente d'Improlex sur le réseau actuel
+int savedNet = 0;            // dernier réseau où Improlex a été trouvé : essayé en premier au démarrage
+uint16_t lastDiscReason = 0; // raison de la dernière déconnexion Wi-Fi (introuvable, mot de passe refusé…)
+// Test d'un réseau demandé par la Régie : aller-retour, la montre revient seule sur son réseau
+#define TEST_TRY_MS    15000 // temps pour se connecter au réseau testé
+#define TEST_LISTEN_MS 3000  // puis temps pour entendre l'annonce d'Improlex sur ce réseau
+enum NetTest { NT_IDLE, NT_TRY, NT_LISTEN };
+NetTest netTest = NT_IDLE;
+int testSlot = -1, testFrom = -1, testRssi = 0;
+uint32_t testAt = 0;
+bool testHeard = false;      // annonce d'Improlex entendue pendant le test
+volatile uint32_t gotIp = 0; // adresses IP obtenues (événement) : distingue la nouvelle connexion de l'ancienne
+uint32_t testIp0 = 0;
+struct { bool pending; int slot; bool ok; const char* why; int rssi; bool srv; } testRes = {};
+int netReqTest = -1, netReqUse = -1;  // demandes de la Régie, exécutées par loop()
 
 // Grille de texte FIXE : 12 colonnes x 8 lignes = 96 caractères (identique au simulateur et à la page public).
 // Police à chasse fixe (accents OK). Coupure entre les mots ; un mot de plus de 12 lettres est coupé.
@@ -294,6 +310,26 @@ void drawTopBar() {
   }
 }
 
+// Sans Improlex : sur quel réseau la montre est (ou essaie d'être)
+void netLines(String& a, String& b) {
+  int i = netTest != NT_IDLE ? testSlot : wifiSlot;
+  b = i >= 0 ? "Wi-Fi " + String(i + 1) + " : " + wifiSsid[i] : String();
+  if (!hasWifi()) { a = "Aucun Wi-Fi"; b = ""; }
+  else if (netTest != NT_IDLE) a = "Test du reseau " + String(testSlot + 1);
+  else if (!WiFi.isConnected()) a = "Connexion au Wi-Fi...";
+  else a = "Recherche d'Improlex...";
+}
+void drawNetStatus() {
+  String l[2]; netLines(l[0], l[1]);
+  u8f.setFont(u8g2_font_helvR10_tf);
+  u8f.setForegroundColor(C_MUT);
+  for (int k = 0; k < 2; k++) {
+    String& t = l[k];
+    while (t.length() > 3 && u8f.getUTF8Width(t.c_str()) > W - 2 * MARGIN) t = t.substring(0, t.length() - 3) + "..";
+    u8f.setCursor((W - u8f.getUTF8Width(t.c_str())) / 2, 200 + k * 20); u8f.print(t);
+  }
+}
+
 void drawMessage() {
   if (curText.isEmpty()) {
     u8f.setFont(u8g2_font_fub42_tf);
@@ -301,6 +337,7 @@ void drawMessage() {
     String s = String(watchId);
     u8f.setCursor((W - u8f.getUTF8Width(s.c_str())) / 2, H / 2 + 20);
     u8f.print(s);
+    if (!wsConnected) drawNetStatus();
     return;
   }
   auto lines = wrapGrid(curText);
@@ -411,7 +448,15 @@ void sendHello() {
   d["lum"] = lumPct;
   d["emoCap"] = emoPart != nullptr;  // le serveur répond par la liste des émoticônes à avoir (emo-sync)
   d["mac"] = WiFi.macAddress();      // distingue une montre qui revient d'une autre montre avec le même numéro
+  d["netCap"] = true;                // sait tester un réseau et passer sur un autre (wifi-test, wifi-use)
   wsSend(d);
+}
+void sendTestResult() {
+  if (!testRes.pending) return;
+  JsonDocument d; d["type"] = "wifi-result"; d["slot"] = testRes.slot; d["ok"] = testRes.ok;
+  d["why"] = testRes.why; d["rssi"] = testRes.rssi; d["srv"] = testRes.srv;
+  wsSend(d);
+  testRes.pending = false;
 }
 bool otaRequested = false, otaRunning = false;
 int otaLastPct = -1;
@@ -459,21 +504,72 @@ void applyInstallConfig() {
   LOG("Wi-Fi reçus de l'installation USB : %d\n", b[5]);
 }
 
+void wifiJoin(int i) {
+  wifiSlot = i;
+  WiFi.disconnect();
+  WiFi.begin(wifiSsid[i].c_str(), wifiPass[i].c_str());
+  wifiTryAt = srvWaitAt = millis();
+  lastDiscReason = 0;
+  LOG("Wi-Fi : essai réseau %d (%s)\n", i + 1, wifiSsid[i].c_str());
+}
 void wifiTryNext() {
   for (int k = 1; k <= 3; k++) {
     int i = (wifiSlot + k + 3) % 3;
-    if (wifiSsid[i].isEmpty()) continue;
-    wifiSlot = i;
-    WiFi.disconnect();
-    WiFi.begin(wifiSsid[i].c_str(), wifiPass[i].c_str());
-    wifiTryAt = millis();
-    LOG("Wi-Fi : essai réseau %d (%s)\n", i + 1, wifiSsid[i].c_str());
-    return;
+    if (!wifiSsid[i].isEmpty()) { wifiJoin(i); return; }
   }
 }
+bool otherNet() {
+  for (int i = 0; i < 3; i++) if (i != wifiSlot && !wifiSsid[i].isEmpty()) return true;
+  return false;
+}
 void wifiTick() {
-  if (WiFi.isConnected()) { wifiTryAt = millis(); return; }
-  if (millis() - wifiTryAt > WIFI_TRY_MS) wifiTryNext();
+  if (netTest != NT_IDLE) return;   // le test d'un réseau gère le Wi-Fi lui-même
+  uint32_t now = millis();
+  if (!WiFi.isConnected()) { if (now - wifiTryAt > WIFI_TRY_MS) wifiTryNext(); return; }
+  wifiTryAt = now;
+  // Connectée au Wi-Fi mais Improlex n'est pas sur ce réseau : on essaie les autres (une montre ne reste jamais perdue)
+  if (wsConnected) srvWaitAt = now;
+  else if (now - srvWaitAt > SRV_WAIT_MS && otherNet()) {
+    LOG("Improlex introuvable sur le réseau %d : réseau suivant\n", wifiSlot + 1);
+    wifiTryNext();
+  }
+}
+
+// Test d'un réseau (Régie) : la montre quitte Improlex, essaie le réseau, écoute l'annonce d'Improlex, puis revient.
+// Le résultat est envoyé à la reconnexion (wifi-result).
+void netTestEnd(bool ok, const char* why) {
+  testRes = { true, testSlot, ok, why, ok ? testRssi : 0, testHeard };
+  LOG("Test réseau %d : %s %s\n", testSlot + 1, ok ? "OK" : "échec", why);
+  netTest = NT_IDLE;
+  wifiJoin(testFrom);
+  render();
+}
+void netTick() {
+  if (netReqUse >= 0) {   // passer sur un autre réseau : si Improlex n'y est pas, wifiTick() reprend les autres
+    int i = netReqUse; netReqUse = -1;
+    if (wsStarted) ws.disconnect();
+    wifiJoin(i);
+    render();
+  }
+  if (netReqTest >= 0) {
+    testSlot = netReqTest; netReqTest = -1;
+    testFrom = wifiSlot; testHeard = false;
+    if (wsStarted) ws.disconnect();
+    wifiJoin(testSlot);
+    netTest = NT_TRY; testAt = millis(); testIp0 = gotIp;
+    render();
+  }
+  if (netTest == NT_TRY) {
+    // connectée au réseau testé (et pas encore à l'ancien, dont la déconnexion arrive un peu après)
+    if (gotIp != testIp0 && WiFi.isConnected()) { testRssi = WiFi.RSSI(); testHeard = false; netTest = NT_LISTEN; testAt = millis(); }
+    else if (millis() - testAt > TEST_TRY_MS) {
+      uint16_t r = lastDiscReason;
+      netTestEnd(false, r == WIFI_REASON_NO_AP_FOUND ? "absent"
+        : (r == WIFI_REASON_AUTH_FAIL || r == WIFI_REASON_HANDSHAKE_TIMEOUT || r == WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT || r == WIFI_REASON_AUTH_EXPIRE) ? "refused" : "fail");
+    }
+  } else if (netTest == NT_LISTEN && (testHeard || millis() - testAt > TEST_LISTEN_MS)) {
+    netTestEnd(true, "");
+  }
 }
 
 // ---------- Émoticônes : téléchargement ----------
@@ -664,7 +760,9 @@ void doOta() {
 void onWs(WStype_t type, uint8_t* payload, size_t len) {
   switch (type) {
     case WStype_CONNECTED:
-      wsConnected = true; idTaken = false; LOG("WS connecté\n"); sendHello(); emoSendState(); render(); break;
+      wsConnected = true; idTaken = false; LOG("WS connecté\n"); sendHello(); emoSendState(); sendTestResult(); render();
+      if (wifiSlot >= 0 && wifiSlot != savedNet) { savedNet = wifiSlot; prefs.putInt("net", savedNet); }
+      break;
     case WStype_DISCONNECTED:
       dlStop();   // reprise à la reconnexion (le serveur renvoie emo-sync)
       if (wsConnected) { wsConnected = false; LOG("WS déconnecté\n"); render(); } break;
@@ -723,6 +821,11 @@ void onWs(WStype_t type, uint8_t* payload, size_t len) {
         prefs.putString(("p" + String(i)).c_str(), wifiPass[i]);
         buzzShort();
         sendHello();
+      } else if (!strcmp(t, "wifi-test") || !strcmp(t, "wifi-use")) {
+        // Régie : tester un réseau (aller-retour) ou passer dessus ; exécuté par loop() (netTick)
+        int i = d["slot"] | -1;
+        if (i < 0 || i > 2 || wifiSsid[i].isEmpty() || i == wifiSlot || netTest != NT_IDLE) return;
+        if (!strcmp(t, "wifi-test")) netReqTest = i; else netReqUse = i;
       } else if (!strcmp(t, "lum")) {
         lumPct = constrain((int)(d["value"] | 100), 10, 100);
         prefs.putInt("lum", lumPct);
@@ -759,6 +862,7 @@ void discover() {
   String ip = udp.remoteIP().toString();
   int p = atoi(buf + 10);  // "STAGEWATCH <port>"
   uint16_t port = (p > 0 && p < 65536) ? p : SERVER_PORT;
+  if (netTest != NT_IDLE) { testHeard |= netTest == NT_LISTEN; return; }   // test d'un réseau : Improlex est là aussi, on ne s'y connecte pas
   bool same = ip == serverHost && port == serverPort;
   if (same) { serverSeenAt = millis(); return; }
   // Connecté : on ne change de serveur que si l'actuel ne s'annonce plus depuis 5 s
@@ -846,6 +950,11 @@ void setup() {
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);          // latence minimale (au prix de la batterie)
   WiFi.setAutoReconnect(true);
+  WiFi.onEvent([](WiFiEvent_t, WiFiEventInfo_t info) { lastDiscReason = info.wifi_sta_disconnected.reason; },
+               ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+  WiFi.onEvent([](WiFiEvent_t, WiFiEventInfo_t) { gotIp = gotIp + 1; }, ARDUINO_EVENT_WIFI_STA_GOT_IP);
+  savedNet = constrain(prefs.getInt("net", 0), 0, 2);
+  wifiSlot = savedNet - 1;   // wifiTryNext() commence par le dernier réseau où Improlex a été trouvé
   wifiTryNext();
   udp.begin(DISCOVERY_PORT);
   if (strlen(SERVER_FALLBACK_HOST)) { serverHost = SERVER_FALLBACK_HOST; startWs(); }
@@ -855,9 +964,10 @@ void loop() {
   hapticTick();
   handleButton();
   wifiTick();
+  netTick();
   if (otaRequested) { otaRequested = false; doOta(); }
   discover();
-  if (wsStarted) ws.loop();
+  if (wsStarted && netTest == NT_IDLE) ws.loop();   // pendant un test, pas de tentative vers Improlex
   if (wsConnected && !otaRunning) emoTick();   // téléchargement des émoticônes, par petits morceaux
 
   uint32_t now = millis();
@@ -871,6 +981,13 @@ void loop() {
   // Luminosité : pleine après un message, puis réduite (le texte reste visible), puis écran éteint
   if (!screenOff && !menuMode && now - lastActivity > SCREEN_OFF_MS) screenSleep();
   if (!screenOff && !menuMode && msgAt && now - msgAt > FULL_MS) setBrightness(curText.isEmpty() && curEmo < 0 ? BRIGHT_IDLE : BRIGHT_DIM);
+  // Accueil sans Improlex : redessine quand l'état du réseau change
+  static uint32_t netChk = 0; static String netSig;
+  if (now - netChk > 500) {
+    netChk = now;
+    String a, b; if (!wsConnected) netLines(a, b);
+    if (a + "|" + b != netSig) { netSig = a + "|" + b; if (!screenOff) render(); }
+  }
   // Rafraîchit la barre (batterie, état) et la sortie de l'écran info
   if (!screenOff && now - lastDraw > 15000) render();
   // Menu numéro : sans appui pendant MENU_TIMEOUT_MS, on quitte sans rien changer
