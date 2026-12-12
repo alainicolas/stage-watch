@@ -1,10 +1,10 @@
-## Nouveautés de la 0.4.3
-- **Réglages plus légers** : explications raccourcies, une ligne par carte au plus. Les détails restent dans les infobulles et les messages de confirmation.
-- **Réglages › Régie** : Mini régie, Message en haut et Thème clair sont regroupés sous « Sur ce navigateur ».
-- **Régie** : l'aide du clavier est alignée avec le bouton Envoyer.
-- **Téléphone** : dans les Réglages, l'explication d'une option passe sous l'option au lieu de l'écraser.
+## Nouveautés de la 1.0.0
+- **Improlex passe en 1.0**. Le firmware des montres a maintenant sa propre version : **0.5.0**. La version d'Improlex est affichée en haut des Réglages.
+- **Tester un réseau** (Réglages › Montres › Wi-Fi) : la montre essaie un de ses Wi-Fi quelques secondes, puis revient seule. Le tableau affiche le résultat : « OK » avec le signal, « introuvable » ou « refusé (mot de passe ?) ».
+- **Passer sur un réseau** : les montres cochées passent sur un autre de leurs Wi-Fi, puis tu y mets l'ordinateur. Si elles n'y trouvent pas Improlex, elles reviennent seules. Pratique pour arriver dans une salle sur un Wi-Fi provisoire, puis basculer sur le vrai.
+- **Montres plus malignes** : une montre connectée à un Wi-Fi où Improlex n'est pas essaie ses autres réseaux au bout d'1 min. Au démarrage, elle commence par le dernier réseau où elle a trouvé Improlex. Tant qu'elle cherche, son écran affiche le réseau utilisé.
 
-**Montres** : pas de nouveau firmware. Des montres déjà en 0.4.2 n'ont rien à faire.
+**Montres** : nouveau **firmware 0.5.0**, à installer sans fil ([comment](https://github.com/alainicolas/improlex/blob/main/docs/materiel.md#mettre-à-jour-sans-fil)). L'installation USB installe directement la 0.5.0.
 
 ## Quel fichier prendre
 

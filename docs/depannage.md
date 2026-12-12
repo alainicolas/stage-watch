@@ -62,7 +62,7 @@ Appuie une fois sur la couronne et lis l'écran d'info.
 ### Les montres ne trouvent pas l'ordinateur
 
 **Causes possibles**, de la plus fréquente à la plus rare :
-1. L'ordinateur est sur un autre Wi-Fi que les montres.
+1. L'ordinateur est sur un autre Wi-Fi que les montres. Avec le firmware 0.5.0, une montre qui connaît ce Wi-Fi y passe seule au bout d'environ 1 min.
 2. Un VPN est actif sur l'ordinateur.
 3. Le pare-feu bloque Improlex.
 4. Le routeur isole les appareils (« AP isolation », Wi-Fi invité).

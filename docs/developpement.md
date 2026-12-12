@@ -99,13 +99,14 @@ Tous les messages sont du JSON avec un champ `type`. Le rôle est donné par `/w
 
 | Type | Champs | Quand |
 |---|---|---|
-| `hello` | `id, battery, mv, chg, usb, fw, mac, wifi, slot, rssi, lum, emoCap` | À la connexion. Renvoyé sur la même connexion si la luminosité, un Wi-Fi ou le numéro change. Le simulateur envoie `{id, battery, sim:true}`. |
+| `hello` | `id, battery, mv, chg, usb, fw, mac, wifi, slot, rssi, lum, emoCap, netCap` | À la connexion. Renvoyé sur la même connexion si la luminosité, un Wi-Fi ou le numéro change. Le simulateur envoie `{id, battery, sim:true}`. |
 | `hb` | `battery, mv, chg, usb, rssi` | Toutes les 10 s |
 | `ack` | `msgId` | Message ou émoticône affiché |
 | `nack` | `msgId` | Émoticône absente : rien affiché |
 | `emo-state` | `base, imp, done, total, err` | Clés présentes dans les emplacements, avancement du téléchargement |
 | `ota` | `state` (`start`, `progress`, `ok`, `refused`, `error`), `pct, err` | Mise à jour sans fil |
 | `wifi-refused` | | Réseau en cours d'utilisation : non modifié |
+| `wifi-result` | `slot, ok, why` (`absent`, `refused`, `fail`), `rssi, srv` | Résultat d'un `wifi-test`, envoyé à la reconnexion. `srv` : annonce d'Improlex entendue sur ce réseau. |
 
 ### Serveur → montre
 
@@ -117,6 +118,8 @@ Tous les messages sont du JSON avec un champ `type`. Le rôle est donné par `/w
 | `emo-sync` | `bank, base, keys` | Clés des 36 images de base (dans l'ordre des emplacements) et de la banque active |
 | `emo-wipe` | | Vide les emplacements des imports |
 | `wifi` | `slot, ssid, pass` | Écrit le réseau 0 à 2. `ssid` vide : efface. |
+| `wifi-test` | `slot` | Essaie le réseau (15 s, puis 3 s d'écoute de l'annonce) et revient sur le sien |
+| `wifi-use` | `slot` | Passe sur ce réseau |
 | `lum` | `value` | Luminosité de 10 à 100 % |
 | `ota` | | Télécharge `GET /firmware.bin` et l'installe |
 | `taken` | `id` | Numéro déjà pris par une autre montre (ou, pour le simulateur, par une vraie montre) |
@@ -132,6 +135,7 @@ Tous les messages sont du JSON avec un champ `type`. Le rôle est donné par `/w
 | `display` | `count, title, margin, shortcuts, emoOn` (chacun facultatif) |
 | `emo-wipe` | `targets` |
 | `wifi` | `targets, slot, ssid, pass` |
+| `wifi-test`, `wifi-use` | `targets, slot` |
 | `lum` | `targets, value` |
 | `ota` | `targets` |
 
@@ -171,7 +175,7 @@ La page se met en pause quand son onglet est masqué. Le serveur ne surveille le
 | `/api/setups` | mot de passe | Liste ; `POST {action: save, load, delete, reset}` ; `?export=<nom>` ; `?import` (409 si le setup existe, `&replace` pour le remplacer) |
 | `/api/firmware` | mot de passe | `GET` : infos ; `POST` : dépose un firmware (3 Mo au plus, commence par `0xE9`, contient `SWFW:<version>`) |
 | `/api/password` | mot de passe | `GET` ; `POST {enabled, password}` |
-| `/api/info` | mot de passe | Adresses IP et port |
+| `/api/info` | mot de passe | Adresses IP, port et version d'Improlex |
 
 Les fichiers `.html` ne sont pas servis directement. Une requête qui modifie quelque chose depuis une autre origine reçoit 403. Un mauvais mot de passe attend 700 ms avant de répondre.
 
@@ -182,6 +186,7 @@ Les fichiers `.html` ne sont pas servis directement. Une requête qui modifie qu
 - **Effacer** annule les révélations en attente des montres visées.
 - **Numéro en double** : avec une adresse MAC (firmware 0.4.2), la seconde montre reçoit `taken`. Sans adresse, deux remplacements en moins de 30 s marquent un conflit pendant 60 s. Le simulateur ne prend jamais la place d'une vraie montre.
 - **Mise à jour sans fil** : il faut le firmware 0.2 au moins. Vers 0.2.7 ou plus, une montre en dessous de 0.2.7 est refusée (son Wi-Fi venait du firmware). Sans réponse au bout de 30 s : « pas de réponse de la montre ».
+- **Wi-Fi depuis la Régie** (`wifi-test`, `wifi-use`) : seulement pour les montres qui envoient `netCap` (firmware 0.5.0). La montre quitte Improlex le temps de l'opération ; le champ `net` de la montre suit l'opération et garde le résultat jusqu'à la reconnexion suivante. Passage réussi : la montre revient avec `slot` égal au réseau demandé. Sans nouvelles au bout de 60 s (test) ou 4 min (passage) : « sans nouvelles ».
 - **Texte** : la limite réelle est la grille 12 × 8, vérifiée par la Régie (`wrapGrid` dans `common.js`, même découpe que le firmware). Le serveur tronque au-delà de 120 caractères.
 
 ## Animation de la page public
@@ -252,7 +257,7 @@ Firmware d'usine LilyGO, pour tester le matériel : `twatchs3-sx1262-factory-*.b
 
 | Constante | Valeur | Rôle |
 |---|---|---|
-| `FW_VERSION` | `"0.4.2"` | Version, lue par le serveur dans la chaîne `SWFW:` du binaire |
+| `FW_VERSION` | `"0.5.0"` | Version du firmware, propre au firmware (Improlex a la sienne, `appVersion` dans `main.go`). Lue par le serveur dans la chaîne `SWFW:` du binaire. |
 | `SERVER_FALLBACK_HOST` | `""` | Adresse de secours si la découverte UDP échoue (avec `SERVER_PORT`) |
 | `DISCOVERY_PORT` | 47808 | Port de l'annonce UDP |
 | `BRIGHT_FULL`, `BRIGHT_DIM`, `BRIGHT_IDLE` | 255, 60, 25 | Luminosité : message, après 30 s, au repos |
@@ -266,6 +271,7 @@ Autres points :
 - Courant de charge : 125 mA. Ne l'augmente pas, ça abîme la batterie (recommandation LilyGO).
 - La jauge de batterie est calibrée une fois, au premier démarrage, avec le profil LilyGO 470 mAh (`battery_cal.h`).
 - `WiFi.setSleep(false)` minimise la latence au prix de la batterie.
+- Wi-Fi (`main.cpp`) : au démarrage, le dernier réseau où Improlex a été trouvé (préférence `net`), puis les suivants, 15 s chacun (`WIFI_TRY_MS`). Connectée sans Improlex pendant `SRV_WAIT_MS` (60 s) : réseau suivant, s'il y en a un autre. Pendant un test (`netTick`), `ws.loop()` est suspendu et une annonce d'Improlex ne fait pas changer de serveur.
 - Écran et broches repris du dépôt `Xinyuan-LilyGO/TTGO_TWatch_Library`, branche `t-watch-s3`.
 
 ### Mémoire de la montre
@@ -288,9 +294,11 @@ Pas besoin de le faire à chaque version : les montres se mettent ensuite à jou
 
 ## Publier une version
 
-1. Mets à jour `release/NOTES.md` (nouveautés de la version) et, si le firmware change, `FW_VERSION` puis `./firmware/make-install.sh`.
-2. Fusionne dans `main`, puis lance `./release/make-release.sh 0.4.4` depuis `main` à jour.
+Improlex et le firmware ont chacun leur version : `appVersion` dans `main.go` (affichée en haut des Réglages) et `FW_VERSION` dans `config.h`. Le firmware ne change de version que s'il change.
 
-Le script compile le serveur, fait les zips (`Improlex-Mac-Apple-Silicon.zip`, `Improlex-Mac-Intel.zip`, `Improlex-Windows.zip`), compile `Improlex-firmware.bin`, crée et pousse le tag `v0.4.4`, puis publie la release avec `release/NOTES.md`. Il faut `gh` connecté et PlatformIO.
+1. Mets à jour `appVersion`, `release/NOTES.md` (nouveautés, version du firmware livré) et, si le firmware change, `FW_VERSION` puis `./firmware/make-install.sh`.
+2. Fusionne dans `main`, puis lance `./release/make-release.sh 1.0.1` depuis `main` à jour. Le script refuse une version différente de `appVersion`.
+
+Le script compile le serveur, fait les zips (`Improlex-Mac-Apple-Silicon.zip`, `Improlex-Mac-Intel.zip`, `Improlex-Windows.zip`), compile `Improlex-firmware.bin`, crée et pousse le tag `v1.0.1`, puis publie la release avec `release/NOTES.md`. Il faut `gh` connecté et PlatformIO.
 
 `release/NOTES.md` est affiché sur la page de la release : ses liens doivent être absolus (`https://github.com/alainicolas/improlex/blob/main/…`).
