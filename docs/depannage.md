@@ -49,7 +49,9 @@ Ferme bien Improlex avant : sinon l'ancien Improlex peut réécrire l'ancien mot
 
 ### Une montre reste « Hors ligne »
 
-Appuie une fois sur la couronne et lis l'écran d'info.
+Avec le firmware 0.5.0, l'écran d'accueil le dit déjà : « Connexion au Wi-Fi... » (réseau introuvable ou mauvais mot de passe) ou « Recherche d'Improlex... » (Wi-Fi OK, ordinateur introuvable : voir la section suivante).
+
+Sinon, appuie une fois sur la couronne et lis l'écran d'info.
 
 | L'écran d'info affiche | Cause | Solution |
 |---|---|---|
@@ -72,6 +74,22 @@ Appuie une fois sur la couronne et lis l'écran d'info.
 - Windows : à la première ouverture, coche **Réseaux privés** et **Autoriser**. Le Wi-Fi doit être réglé en réseau privé.
 
 Voir aussi [Wi-Fi et routeur](materiel.md#wi-fi-et-routeur).
+
+### Tester ou passer sur un réseau
+
+La colonne Wi-Fi utilisé de **Réglages › Montres** affiche le résultat.
+
+| Message | Ce que ça veut dire |
+|---|---|
+| « OK, −62 dBm » | Le réseau marche. « Improlex vu » : l'ordinateur y est aussi. |
+| « introuvable » | La montre ne voit pas ce réseau : nom mal écrit, 5 GHz seulement, ou trop loin |
+| « refusé (mot de passe ?) » | Mauvais mot de passe : réécris le réseau, puis reteste |
+| « échec » | Connexion ratée pour une autre raison : reteste |
+| « échec (Improlex absent ?) » | Passage : la montre n'a pas trouvé l'ordinateur sur ce réseau et elle est revenue sur un autre. Mets l'ordinateur sur le réseau, puis recommence. |
+| « sans nouvelles » | La montre n'est pas revenue (60 s pour un test, 4 min pour un passage). Regarde son écran d'accueil. |
+| « firmware 0.5.0 requis » | [Mets la montre à jour](materiel.md#mettre-à-jour-sans-fil) |
+| « réseau 2 vide » | Rien d'enregistré dans ce réseau : écris-le d'abord |
+| « déjà sur le réseau 2 » | Rien à faire |
 
 ### Numéro en double
 
